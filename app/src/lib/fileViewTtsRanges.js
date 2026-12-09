@@ -83,22 +83,59 @@ export function getFileViewSentenceRange(container, { parts }) {
   return range;
 }
 
-export function markFileViewSentence(parts) {
-  // Older Safari versions need inline spans. Restore the original text nodes
-  // so the coordinates for every other sentence remain valid.
-  const restoreParts = parts.map(({ node, start, end }) => {
-    const before = document.createTextNode(node.data.slice(0, start));
-    const after = document.createTextNode(node.data.slice(end));
-    const mark = document.createElement('span');
-    mark.className = 'fileview-tts-mark';
-    mark.textContent = node.data.slice(start, end);
-    node.replaceWith(before, mark, after);
-    return () => {
-      if (!mark.parentNode) return;
-      mark.replaceWith(node);
-      before.remove();
-      after.remove();
-    };
-  });
-  return () => restoreParts.forEach((restore) => restore());
+export function paintFileViewHighlight(container, layer, sentence) {
+  let frame;
+  const paint = () => {
+    const range = getFileViewSentenceRange(container, sentence);
+    const bounds = layer.getBoundingClientRect();
+    const lines = [];
+
+    for (const rect of range?.getClientRects() ?? []) {
+      if (!rect.width || !rect.height) continue;
+      const line = lines.find((item) => {
+        const overlap = Math.min(item.bottom, rect.bottom) - Math.max(item.top, rect.top);
+        return overlap > rect.height / 2 && rect.left <= item.right + 2 && rect.right >= item.left - 2;
+      });
+      if (line) {
+        line.left = Math.min(line.left, rect.left);
+        line.right = Math.max(line.right, rect.right);
+        line.top = Math.min(line.top, rect.top);
+        line.bottom = Math.max(line.bottom, rect.bottom);
+      } else {
+        lines.push({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom });
+      }
+    }
+
+    layer.replaceChildren(...lines.map(({ left, right, top, bottom }) => {
+      const mark = document.createElement('div');
+      mark.className = 'fileview-tts-mark';
+      mark.style.left = `${left - bounds.left - 2}px`;
+      mark.style.top = `${top - bounds.top}px`;
+      mark.style.width = `${right - left + 4}px`;
+      mark.style.height = `${bottom - top}px`;
+      return mark;
+    }));
+  };
+  const schedulePaint = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(paint);
+  };
+  const resize = new ResizeObserver(schedulePaint);
+  resize.observe(container);
+  const layout = new MutationObserver(schedulePaint);
+  layout.observe(container, { attributes: true, attributeFilter: ['style'] });
+  container.addEventListener('scroll', schedulePaint, { passive: true });
+  window.addEventListener('resize', schedulePaint);
+  document.fonts?.addEventListener('loadingdone', schedulePaint);
+  paint();
+
+  return () => {
+    cancelAnimationFrame(frame);
+    resize.disconnect();
+    layout.disconnect();
+    container.removeEventListener('scroll', schedulePaint);
+    window.removeEventListener('resize', schedulePaint);
+    document.fonts?.removeEventListener('loadingdone', schedulePaint);
+    layer.replaceChildren();
+  };
 }

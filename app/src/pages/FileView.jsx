@@ -4,7 +4,7 @@ import hljs from 'highlight.js';
 import { useBible } from '../context/BibleContext';
 import { useSettings } from '../context/SettingsContext';
 import { TTS_SETTINGS_SYNCED_EVENT } from '../lib/ttsSyncSettings';
-import { buildFileViewPlaylist, getFileViewSentenceRange, markFileViewSentence } from '../lib/fileViewTtsRanges';
+import { buildFileViewPlaylist, getFileViewSentenceRange, paintFileViewHighlight } from '../lib/fileViewTtsRanges';
 import 'highlight.js/styles/github-dark.css'; // 기본 하이라이트 스타일 시트 (다크 테마)
 
 // Marked 설정 초기화 (highlight.js 연동)
@@ -451,6 +451,7 @@ export default function FileView() {
   // 서버 전체 장애로 보고 중단한다 (연속 카운터는 재생 성공 시 리셋).
   const consecutiveServerFailRef = useRef(0);
   const clearHighlightRef = useRef(null);
+  const highlightLayerRef = useRef(null);
 
   // Audio 객체 초기화 및 전역 핸들러 연동
   useEffect(() => {
@@ -761,13 +762,8 @@ export default function FileView() {
     const startRect = rects[0];
     if (!startRect) return;
 
-    // Paint the original text without moving it or changing line breaks.
-    if (globalThis.CSS?.highlights && typeof globalThis.Highlight === 'function') {
-      CSS.highlights.set('fileview-tts', new Highlight(range));
-      clearHighlightRef.current = () => CSS.highlights.delete('fileview-tts');
-    } else {
-      clearHighlightRef.current = markFileViewSentence(sentence.parts);
-    }
+    const layer = highlightLayerRef.current;
+    if (layer) clearHighlightRef.current = paintFileViewHighlight(container, layer, sentence);
 
     const viewport = container.getBoundingClientRect();
     if (getComputedStyle(container).columnCount === '2') {
@@ -1327,10 +1323,20 @@ export default function FileView() {
           -webkit-font-smoothing: antialiased;
           text-rendering: optimizeLegibility;
         }
-        .preview-content::highlight(fileview-tts) {
-          background-color: var(--fileview-tts-highlight-bg);
+        .preview-pane {
+          position: relative;
+          isolation: isolate;
         }
-        .preview-content .fileview-tts-mark {
+        .fileview-tts-layer {
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          overflow: hidden;
+          pointer-events: none;
+        }
+        .fileview-tts-mark {
+          position: absolute;
+          border-radius: 6px;
           background-color: var(--fileview-tts-highlight-bg);
         }
         .preview-content a {
@@ -1915,6 +1921,7 @@ export default function FileView() {
           />
         </div>
         <div className="preview-pane">
+          <div ref={highlightLayerRef} className="fileview-tts-layer" aria-hidden="true" />
           <MarkdownRenderer 
             previewRef={previewRef}
             html={getRenderedHtml()}
