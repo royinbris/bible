@@ -243,6 +243,9 @@ export default function FileView() {
   });
   const [isEditorMode, setIsEditorMode] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
+  const [outlineHeadings, setOutlineHeadings] = useState([]);
+  const [outlineTarget, setOutlineTarget] = useState(null);
+  const outlineDialogRef = useRef(null);
 
   // BibleContext로부터 전역 TTS 설정 및 상태 가져오기
   const {
@@ -602,6 +605,45 @@ export default function FileView() {
     }
     return applyBilingualTypography(marked.parse(processed));
   };
+
+  const openOutline = () => {
+    const headings = Array.from(previewRef.current.querySelectorAll('h1, h2, h3, h4, h5, h6'))
+      .map((element) => ({
+        element,
+        level: Number(element.tagName.slice(1)),
+        label: (element.textContent || '').trim() || Array.from(element.querySelectorAll('img'))
+          .map((image) => image.alt).join(' ').trim(),
+      }))
+      .filter(({ label }) => label);
+    setOutlineHeadings(headings);
+    outlineDialogRef.current.showModal();
+  };
+
+  useEffect(() => {
+    if (!outlineTarget || isEditorMode) return;
+    setOutlineTarget(null);
+    const container = previewRef.current;
+    if (!container?.contains(outlineTarget)) return;
+
+    outlineTarget.setAttribute('tabindex', '-1');
+    outlineTarget.focus({ preventScroll: true });
+
+    const viewport = container.getBoundingClientRect();
+    // In column layout the first fragment gives the start of a heading.
+    const heading = outlineTarget.getClientRects()[0];
+    if (!heading) return;
+    const layout = getComputedStyle(container);
+    if (layout.columnCount === '2') {
+      const left = container.scrollLeft + heading.left - viewport.left;
+      const right = left + heading.width;
+      if (left < container.scrollLeft || right > container.scrollLeft + container.clientWidth) {
+        container.scrollTo({ left: Math.max(0, left - parseFloat(layout.paddingLeft)) });
+      }
+    } else {
+      const top = container.scrollTop + heading.top - viewport.top;
+      container.scrollTo({ top: Math.max(0, top - 12) });
+    }
+  }, [outlineTarget, isEditorMode]);
 
   // 마크다운 편집 시 저장
   const handleEditorChange = (e) => {
@@ -1331,6 +1373,82 @@ export default function FileView() {
           white-space: nowrap;
           line-height: 1;
         }
+        .fileview-outline-bar {
+          display: flex;
+          justify-content: flex-end;
+          padding: 0 16px;
+          border-bottom: 1px solid var(--border-color);
+          background-color: var(--secondary-bg);
+          flex-shrink: 0;
+        }
+        .fileview-outline-trigger {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          min-height: 44px;
+          padding: 0 8px;
+          border: 0;
+          background: transparent;
+          color: var(--text-color);
+          font: inherit;
+          font-size: 0.9rem;
+          cursor: pointer;
+        }
+        .fileview-outline-dialog {
+          width: min(480px, calc(100% - 32px));
+          max-height: min(75dvh, 640px);
+          margin: auto;
+          padding: 0;
+          border: 1px solid var(--border-color);
+          border-radius: 16px;
+          background: var(--bg-color);
+          color: var(--text-color);
+          overscroll-behavior: contain;
+          box-sizing: border-box;
+        }
+        .fileview-outline-dialog::backdrop {
+          background: rgba(0, 0, 0, 0.55);
+        }
+        .fileview-outline-header {
+          position: sticky;
+          top: 0;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 4px 16px;
+          border-bottom: 1px solid var(--border-color);
+          background: var(--secondary-bg);
+        }
+        .fileview-outline-header h2 {
+          margin: 0;
+          font-size: 1.1rem;
+        }
+        .fileview-outline-list {
+          list-style: none;
+          margin: 0;
+          padding: 8px;
+        }
+        .fileview-outline-item {
+          width: 100%;
+          min-height: 44px;
+          padding: 8px 12px;
+          padding-inline-start: calc(12px + 12px * var(--outline-indent));
+          border: 0;
+          border-radius: 8px;
+          background: transparent;
+          color: inherit;
+          font: inherit;
+          text-align: start;
+          overflow-wrap: anywhere;
+          cursor: pointer;
+        }
+        .fileview-outline-item:hover,
+        .fileview-outline-item:focus-visible {
+          background: var(--secondary-bg);
+        }
+        .fileview-outline-empty {
+          padding: 0 16px;
+        }
         .toolbar-icon-btn {
           background-color: transparent;
           border: 1px solid var(--border-color);
@@ -1930,6 +2048,47 @@ export default function FileView() {
           </button>
         </div>
       </div>
+
+      {markdown.trim() && (
+        <div className="fileview-outline-bar">
+          <button type="button" className="fileview-outline-trigger" onClick={openOutline} aria-haspopup="dialog">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 5h16M8 12h12M12 19h8" />
+            </svg>
+            목차
+          </button>
+        </div>
+      )}
+      <dialog ref={outlineDialogRef} className="fileview-outline-dialog" aria-labelledby="fileview-outline-title">
+        <div className="fileview-outline-header">
+          <h2 id="fileview-outline-title">목차</h2>
+          <form method="dialog">
+            <button type="submit" className="fileview-outline-trigger">닫기</button>
+          </form>
+        </div>
+        {outlineHeadings.length ? (
+          <ol className="fileview-outline-list" role="list">
+            {outlineHeadings.map(({ element, level, label }, index) => (
+              <li key={index}>
+                <button
+                  type="button"
+                  className="fileview-outline-item"
+                  style={{ '--outline-indent': level - 1, fontWeight: level < 3 ? 650 : undefined }}
+                  onClick={() => {
+                    outlineDialogRef.current.close();
+                    setOutlineTarget(element);
+                    setIsEditorMode(false);
+                  }}
+                >
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="fileview-outline-empty">이 문서에 제목이 없습니다.</p>
+        )}
+      </dialog>
 
       {/* 2. 에디터 / 미리보기 본문 영역 (SettingsContext 연동) */}
       <div className="fileview-content">
