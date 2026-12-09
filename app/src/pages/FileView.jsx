@@ -633,22 +633,6 @@ export default function FileView() {
     e.target.value = '';
   };
 
-  // 클립보드 텍스트 붙여넣기
-  const handlePasteFromClipboard = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) {
-        stopTts();
-        setMarkdown(text);
-        localStorage.setItem('pending_markdown', text);
-        setCurrentFileName(null);
-        localStorage.removeItem('fileview_current_filename');
-      }
-    } catch (err) {
-      alert("클립보드 접근 권한이 없거나 지원하지 않는 브라우저입니다.");
-    }
-  };
-
   // ----------------------------------------------------
   // TTS 핵심 비즈니스 로직 이식
   // ----------------------------------------------------
@@ -1177,18 +1161,7 @@ export default function FileView() {
           white-space: nowrap;
           line-height: 1;
         }
-        .fileview-outline-bar {
-          display: flex;
-          justify-content: flex-end;
-          padding: 0 16px;
-          border-bottom: 1px solid var(--border-color);
-          background-color: var(--secondary-bg);
-          flex-shrink: 0;
-        }
-        .fileview-outline-trigger {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
+        .fileview-outline-close {
           min-height: 44px;
           padding: 0 8px;
           border: 0;
@@ -1688,11 +1661,9 @@ export default function FileView() {
             style={{ display: 'none' }} 
           />
 
-          {/* 붙여넣기 (아이콘화) */}
-          <button className="toolbar-icon-btn" onClick={handlePasteFromClipboard} title="붙여넣기">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          <button type="button" className="toolbar-icon-btn" onClick={openOutline} title="목차" aria-label="목차" aria-haspopup="dialog">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 5h16M8 12h12M12 19h8" />
             </svg>
           </button>
 
@@ -1862,21 +1833,11 @@ export default function FileView() {
         </div>
       </div>
 
-      {markdown.trim() && (
-        <div className="fileview-outline-bar">
-          <button type="button" className="fileview-outline-trigger" onClick={openOutline} aria-haspopup="dialog">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M4 5h16M8 12h12M12 19h8" />
-            </svg>
-            목차
-          </button>
-        </div>
-      )}
       <dialog ref={outlineDialogRef} className="fileview-outline-dialog" aria-labelledby="fileview-outline-title">
         <div className="fileview-outline-header">
           <h2 id="fileview-outline-title">목차</h2>
           <form method="dialog">
-            <button type="submit" className="fileview-outline-trigger">닫기</button>
+            <button type="submit" className="fileview-outline-close">닫기</button>
           </form>
         </div>
         {outlineHeadings.length ? (
