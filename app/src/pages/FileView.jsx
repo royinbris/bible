@@ -492,6 +492,8 @@ export default function FileView() {
   const consecutiveServerFailRef = useRef(0);
   const lastHighlightedElementRef = useRef(null);
   const lastHighlightedOriginalHtmlRef = useRef('');
+  const ttsTargetSessionRef = useRef(0);
+  const ttsTargetBlocksRef = useRef([]);
 
   // Audio 객체 초기화 및 전역 핸들러 연동
   useEffect(() => {
@@ -778,13 +780,43 @@ export default function FileView() {
     audioCacheRef.current = {};
   };
 
+  const indexTtsTargets = (sourceText, sentences) => {
+    const container = previewRef.current;
+    if (!container) return;
+    const sessionId = ++ttsTargetSessionRef.current;
+    const candidates = Array.from(container.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th'))
+      .filter((el) => !Array.from(el.children).some((child) => child.matches('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th')));
+    let cursor = 0;
+    const blocks = [];
+    candidates.forEach((el, ordinal) => {
+      const blockText = (el.innerText || el.textContent || '').trim();
+      if (!blockText) return;
+      const start = sourceText.indexOf(blockText, cursor);
+      if (start < 0) return;
+      const id = `${sessionId}-${ordinal}`;
+      el.dataset.fileviewTtsBlockId = id;
+      blocks.push({ id, start, end: start + blockText.length, element: el });
+      cursor = start + blockText.length;
+    });
+    ttsTargetBlocksRef.current = blocks;
+    sentences.forEach((sentence) => {
+      const block = blocks.find((item) => sentence.start >= item.start && sentence.start < item.end)
+        || blocks.find((item) => sentence.start < item.end && sentence.end > item.start);
+      if (block) {
+        sentence.targetBlockId = block.id;
+        sentence.targetStart = Math.max(0, sentence.start - block.start);
+        sentence.targetEnd = Math.min(block.end, sentence.end) - block.start;
+      }
+    });
+  };
+
   const findResumeIndexForViewport = (playlist) => {
     const container = previewRef.current;
     if (!container) return 0;
     const containerRect = container.getBoundingClientRect();
     
     // 뷰포트 내의 위치를 기반으로 현재 보고 있는 첫 문단의 인덱스를 찾음
-    const blockCandidates = container.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre');
+    const blockCandidates = container.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th');
     
     let visibleBlock = null;
     for (const el of blockCandidates) {
@@ -797,14 +829,14 @@ export default function FileView() {
     }
 
     if (visibleBlock) {
-      const elText = normalizeQuotes((visibleBlock.innerText || visibleBlock.textContent || '').trim());
-      const foundIdx = playlist.findIndex(item => elText.includes(normalizeQuotes(item.text.trim())));
+      const targetId = visibleBlock.dataset.fileviewTtsBlockId;
+      const foundIdx = playlist.findIndex(item => item.targetBlockId === targetId);
       if (foundIdx !== -1) return foundIdx;
     }
     return 0;
   };
 
-  const highlightSentence = (index) => {
+  const highlightSentence = (index, playlistOverride = null) => {
     // 1. 이전 강조 요소 HTML 복원 및 클래스 제거
     if (lastHighlightedElementRef.current && lastHighlightedOriginalHtmlRef.current) {
       try {
@@ -817,46 +849,26 @@ export default function FileView() {
       lastHighlightedOriginalHtmlRef.current = '';
     }
 
-    const highlights = document.querySelectorAll('.tts-highlight, .tts-highlight-inline');
+    const highlights = previewRef.current?.querySelectorAll('.tts-highlight, .tts-highlight-inline') || [];
     highlights.forEach(el => {
       el.classList.remove('tts-highlight', 'tts-highlight-inline');
     });
 
     const state = stateRef.current;
-    if (index < 0 || index >= state.sentences.length) return;
-    const sentenceObj = state.sentences[index];
+    const playlist = playlistOverride || state.sentences;
+    if (index < 0 || index >= playlist.length) return;
+    const sentenceObj = playlist[index];
     if (!sentenceObj || !previewRef.current) return;
 
     const cleanText = sentenceObj.text.trim();
     if (!cleanText) return;
-    const normalizedCleanText = normalizeQuotes(cleanText);
-
-    // 2. 블록 후보 엘리먼트 추출
-    const blockCandidates = previewRef.current.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre');
-
-    let targetBlock = null;
-
-    // 3. 텍스트 완전/포함 일치 매칭 (100% 매칭 보장, 따옴표 표기 차이는 무시)
-    for (const el of blockCandidates) {
-      const elText = normalizeQuotes((el.innerText || el.textContent || '').trim());
-      if (elText.includes(normalizedCleanText)) {
-        targetBlock = el;
-        break;
-      }
-    }
-
-    // 4. 부분 키워드 일치 폴백 (마크다운 파싱 시 줄바꿈/태그 쪼개짐 대응)
+    let targetBlock = sentenceObj.targetBlockId
+      ? previewRef.current.querySelector(`[data-fileview-tts-block-id="${sentenceObj.targetBlockId}"]`)
+      : null;
     if (!targetBlock) {
-      const keyword = normalizedCleanText.slice(0, 12);
-      if (keyword.length >= 4) {
-        for (const el of blockCandidates) {
-          const elText = normalizeQuotes((el.innerText || el.textContent || '').trim());
-          if (elText.includes(keyword)) {
-            targetBlock = el;
-            break;
-          }
-        }
-      }
+      const nearestBlock = ttsTargetBlocksRef.current.find((block) => sentenceObj.start >= block.start && sentenceObj.start < block.end)
+        || ttsTargetBlocksRef.current.find((block) => block.start >= sentenceObj.start);
+      targetBlock = nearestBlock?.element || null;
     }
 
     // 5. 하이라이트 부여 및 부드러운 스크롤
@@ -866,19 +878,7 @@ export default function FileView() {
       lastHighlightedOriginalHtmlRef.current = targetBlock.innerHTML;
 
       try {
-        const blockText = targetBlock.textContent || '';
-        const normalizedBlock = normalizeQuotes(blockText).toLowerCase();
-        const matchOffset = normalizedBlock.indexOf(normalizedCleanText.toLowerCase());
-        // 문장 경계에 붙은 따옴표(' " ‘ ’ “ ” 등)는 합성용 문장에서 떨어져 있어도
-        // 강조 범위에 포함시킨다 ('문장' 형태로 보이게). 1:1 치환이라 오프셋 대응됨.
-        const QUOTE_CHARS = new Set(["'", '"', '‚', '‛', '„', '‟', '‘', '’', '“', '”']);
-        let start = matchOffset;
-        let end = matchOffset === -1 ? -1 : matchOffset + cleanText.length;
-        if (start !== -1) {
-          while (start > 0 && QUOTE_CHARS.has(blockText[start - 1])) start--;
-          while (end < blockText.length && QUOTE_CHARS.has(blockText[end])) end++;
-        }
-        if (start === -1 || !highlightTextRange(targetBlock, start, end)) {
+        if (sentenceObj.targetEnd <= sentenceObj.targetStart || !highlightTextRange(targetBlock, sentenceObj.targetStart, sentenceObj.targetEnd)) {
           targetBlock.classList.add('tts-highlight');
         }
       } catch {
@@ -960,6 +960,7 @@ export default function FileView() {
 
       const allSents = await splitIntoSentences(textContent);
       allSentencesRef.current = allSents;
+      indexTtsTargets(textContent, allSents);
 
       let playlist = [];
       let idxMap = [];
@@ -1004,7 +1005,7 @@ export default function FileView() {
       setIsSpeaking(true);
       setIsPaused(false);
 
-      highlightSentence(resumeIndex);
+      highlightSentence(resumeIndex, playlist);
       setStatusMessage(`${resumeIndex + 1} : ${playlist.length}`);
       pushDiag(`시작 fmt=${state.supertonicFmt} voice=${state.supertonicVoice} n=${playlist.length} from=${resumeIndex}`);
       speakNext(resumeIndex, playlist);
@@ -1056,7 +1057,7 @@ export default function FileView() {
       setRepeatLeft(repeatCountLeftRef.current);
     }
 
-    highlightSentence(index);
+    highlightSentence(index, playlist);
     setStatusMessage(`${index + 1} : ${playlist.length}`);
 
     prefetch(index, playlist);
