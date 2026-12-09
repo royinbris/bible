@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { marked } from 'marked';
 import hljs from 'highlight.js';
 import { useBible } from '../context/BibleContext';
@@ -1484,9 +1485,11 @@ export default function FileView() {
         ${viewMode === 'english' ? '.preview-content .view-hide-english { display: none !important; }' : ''}
 
         /* 읽기 설정 모달 CSS */
-        .modal-overlay {
+        .fileview-settings-overlay {
           position: fixed;
-          top: 0; left: 0; right: 0; bottom: 0;
+          inset: 0;
+          padding: max(12px, env(safe-area-inset-top, 0px)) 12px
+            max(12px, env(safe-area-inset-bottom, 0px));
           background-color: rgba(0, 0, 0, 0.6);
           display: flex;
           align-items: center;
@@ -1498,20 +1501,49 @@ export default function FileView() {
           color: #f0ebe0;
           border: 1px solid rgba(255,255,255,0.08);
           border-radius: 20px;
-          width: 90%;
+          display: flex;
+          flex-direction: column;
+          width: 100%;
           max-width: 420px;
-          padding: 24px;
           box-shadow: 0 12px 30px rgba(0,0,0,0.5);
           font-family: var(--font-family);
-          max-height: calc(100dvh - 32px);
-          overflow-y: auto;
+          max-height: 100%;
+          overflow: hidden;
           box-sizing: border-box;
         }
-        .modal-header {
+        .fileview-settings-body {
+          min-height: 0;
+          padding: 4px 24px 24px;
+          overflow-y: auto;
+          overscroll-behavior-y: contain;
+          touch-action: pan-y;
+          -webkit-overflow-scrolling: touch;
+        }
+        .settings-modal .modal-header {
           display: flex;
+          flex-shrink: 0;
           align-items: center;
           justify-content: space-between;
-          margin-bottom: 24px;
+          padding: 20px 24px 16px;
+          margin: 0;
+        }
+        .fileview-restart-row {
+          gap: 12px;
+          margin-top: 24px;
+          margin-bottom: 0;
+        }
+        .fileview-restart-button {
+          flex-shrink: 0;
+          min-height: 44px;
+          padding: 6px 12px;
+          white-space: nowrap;
+          border: 1px solid #596274;
+          border-radius: 10px;
+          background: #20242e;
+          color: #e2e8f0;
+          font: inherit;
+          font-size: 0.85rem;
+          cursor: pointer;
         }
         .modal-title-group {
           display: flex;
@@ -2015,13 +2047,13 @@ export default function FileView() {
       )}
 
       {/* 3. 읽기 설정 모달 팝업 (스크린샷 매칭 디자인) */}
-      {showSettings && (
-        <div className="modal-overlay" onClick={() => setShowSettings(false)}>
-          <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
+      {showSettings && createPortal(
+        <div className="fileview-settings-overlay" onClick={() => setShowSettings(false)}>
+          <div className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="fileview-settings-title" onClick={(e) => e.stopPropagation()}>
             {/* 모달 헤더 */}
             <div className="modal-header">
               <div className="modal-title-group">
-                <span className="modal-title">읽기 설정</span>
+                <span id="fileview-settings-title" className="modal-title">읽기 설정</span>
                 <button className="reset-icon-btn" onClick={handleResetSettings} title="설정 초기화">
                   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
@@ -2036,176 +2068,178 @@ export default function FileView() {
               </button>
             </div>
 
-            {/* 재생 속도 섹션 */}
-            <div className="settings-section-title">재생 속도</div>
+            <div className="fileview-settings-body">
+              {/* 재생 속도 섹션 */}
+              <div className="settings-section-title">재생 속도</div>
 
-            <div className="settings-item-row">
-              <span className="settings-item-label">EN 문장</span>
-              <div className="stepper-control">
-                <button className="stepper-btn" onClick={() => updateSpeedEn(v => Math.max(0.5, parseFloat((v - 0.05).toFixed(2))))}>-</button>
-                <span className="stepper-value">{ttsSpeedEn.toFixed(2)}</span>
-                <button className="stepper-btn" onClick={() => updateSpeedEn(v => Math.min(2.0, parseFloat((v + 0.05).toFixed(2))))}>+</button>
+              <div className="settings-item-row">
+                <span className="settings-item-label">EN 문장</span>
+                <div className="stepper-control">
+                  <button className="stepper-btn" onClick={() => updateSpeedEn(v => Math.max(0.5, parseFloat((v - 0.05).toFixed(2))))}>-</button>
+                  <span className="stepper-value">{ttsSpeedEn.toFixed(2)}</span>
+                  <button className="stepper-btn" onClick={() => updateSpeedEn(v => Math.min(2.0, parseFloat((v + 0.05).toFixed(2))))}>+</button>
+                </div>
               </div>
-            </div>
 
-            <div className="settings-item-row" style={{ marginBottom: '30px' }}>
-              <span className="settings-item-label">KR 문장</span>
-              <div className="stepper-control">
-                <button className="stepper-btn" onClick={() => updateSpeedKo(v => Math.max(0.5, parseFloat((v - 0.05).toFixed(2))))}>-</button>
-                <span className="stepper-value">{ttsSpeedKo.toFixed(2)}</span>
-                <button className="stepper-btn" onClick={() => updateSpeedKo(v => Math.min(2.0, parseFloat((v + 0.05).toFixed(2))))}>+</button>
+              <div className="settings-item-row" style={{ marginBottom: '30px' }}>
+                <span className="settings-item-label">KR 문장</span>
+                <div className="stepper-control">
+                  <button className="stepper-btn" onClick={() => updateSpeedKo(v => Math.max(0.5, parseFloat((v - 0.05).toFixed(2))))}>-</button>
+                  <span className="stepper-value">{ttsSpeedKo.toFixed(2)}</span>
+                  <button className="stepper-btn" onClick={() => updateSpeedKo(v => Math.min(2.0, parseFloat((v + 0.05).toFixed(2))))}>+</button>
+                </div>
               </div>
-            </div>
 
-            <div className="settings-section-title">재생 간격</div>
+              <div className="settings-section-title">재생 간격</div>
 
-            <div className="settings-item-row" style={{ marginBottom: '30px' }}>
-              <span className="settings-item-label">한 번 읽은 뒤 대기</span>
-              <div className="stepper-control">
+              <div className="settings-item-row" style={{ marginBottom: '30px' }}>
+                <span className="settings-item-label">한 번 읽은 뒤 대기</span>
+                <div className="stepper-control">
+                  <button
+                    type="button"
+                    className="stepper-btn"
+                    aria-label="파일뷰 대기 시간 0.5초 줄이기"
+                    onClick={() => setTtsPauseSeconds(v => Math.max(0, parseFloat((v - 0.5).toFixed(1))))}
+                  >−</button>
+                  <span className="stepper-value" style={{ minWidth: '72px' }}>
+                    {ttsPauseSeconds === 0 ? '대기 없음' : `${ttsPauseSeconds.toFixed(1)}초`}
+                  </span>
+                  <button
+                    type="button"
+                    className="stepper-btn"
+                    aria-label="파일뷰 대기 시간 0.5초 늘리기"
+                    onClick={() => setTtsPauseSeconds(v => Math.min(5, parseFloat((v + 0.5).toFixed(1))))}
+                  >+</button>
+                </div>
+              </div>
+
+              <div className="settings-section-title">문장 강조</div>
+
+              <div className="settings-item-row highlight-color-row">
+                <span className="settings-item-label">강조 배경색 · {activeHighlightColor.label}</span>
+                <div className="highlight-color-options" role="radiogroup" aria-label="TTS 문장 강조 배경색">
+                  {FILEVIEW_HIGHLIGHT_OPTIONS.map((option) => {
+                    const selected = option.id === ttsHighlightColor;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        className="highlight-color-option"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={option.label}
+                        title={option.label}
+                        onClick={() => setTtsHighlightColor(option.id)}
+                        style={{ backgroundColor: option.swatch }}
+                      >
+                        {selected ? '✓' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="settings-item-row highlight-intensity-row" style={{ marginBottom: '30px' }}>
+                <div className="highlight-intensity-heading">
+                  <label className="settings-item-label" htmlFor="fileview-highlight-intensity">강조 강도</label>
+                  <span className="highlight-intensity-value">{ttsHighlightIntensity}%</span>
+                </div>
+                <input
+                  id="fileview-highlight-intensity"
+                  className="highlight-intensity-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="5"
+                  value={ttsHighlightIntensity}
+                  aria-valuetext={`${ttsHighlightIntensity}%`}
+                  onChange={(event) => setTtsHighlightIntensity(Number(event.target.value))}
+                />
+              </div>
+
+              <div id="fileview-font-title" className="settings-section-title">본문 글꼴</div>
+              <div className="fileview-font-picker" role="group" aria-labelledby="fileview-font-title">
+                <button type="button" aria-pressed={fontMode === 'main'} onClick={() => updateFontMode('main')}>
+                  메인 글꼴 따르기
+                </button>
+                <button type="button" aria-pressed={fontMode === 'rubik'} onClick={() => updateFontMode('rubik')}>
+                  영문 Rubik 500
+                </button>
+              </div>
+
+              {/* 본문 화면 표시 및 읽기 설정 섹션 */}
+              <div className="settings-item-row">
+                <span className="settings-item-label">본문 화면 표시</span>
+                <select
+                  value={viewMode}
+                  onChange={(e) => handleViewModeChange(e.target.value)}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid var(--border-color)',
+                    backgroundColor: 'var(--secondary-bg)',
+                    color: 'var(--text-color)',
+                    fontSize: '0.9rem',
+                    outline: 'none',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <option value="all">한영 모두 보기</option>
+                  <option value="korean">한글만 보기</option>
+                  <option value="english">영어만 보기</option>
+                </select>
+              </div>
+
+              <div className="settings-item-row">
+                <span className="settings-item-label">음성 읽기 설정</span>
+                <select
+                  value={skipKorean}
+                  onChange={(e) => setSkipKorean(e.target.value)}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid var(--border-color)',
+                    backgroundColor: 'var(--secondary-bg)',
+                    color: 'var(--text-color)',
+                    fontSize: '0.9rem',
+                    outline: 'none',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <option value="none">한영 모두 읽기 (KE)</option>
+                  <option value="english">한글만 읽기 (K)</option>
+                  <option value="korean">영어만 읽기 (E)</option>
+                </select>
+              </div>
+
+              <div className="settings-item-row" style={{ marginTop: '24px' }}>
+                <span className="settings-item-label">영어 문장당 읽기 횟수</span>
+                <div className="stepper-control">
+                  <button className="stepper-btn" onClick={() => setRepeatTimes(v => Math.max(1, v - 1))}>-</button>
+                  <span className="stepper-value" style={{ color: '#79a1eb' }}>
+                    {`${repeatTimes}회`}
+                  </span>
+                  <button className="stepper-btn" onClick={() => setRepeatTimes(v => Math.min(10, v + 1))}>+</button>
+                </div>
+              </div>
+
+              <div className="settings-item-row fileview-restart-row">
+                <span className="settings-item-label">처음부터 다시 듣기</span>
                 <button
                   type="button"
-                  className="stepper-btn"
-                  aria-label="파일뷰 대기 시간 0.5초 줄이기"
-                  onClick={() => setTtsPauseSeconds(v => Math.max(0, parseFloat((v - 0.5).toFixed(1))))}
-                >−</button>
-                <span className="stepper-value" style={{ minWidth: '72px' }}>
-                  {ttsPauseSeconds === 0 ? '대기 없음' : `${ttsPauseSeconds.toFixed(1)}초`}
-                </span>
-                <button
-                  type="button"
-                  className="stepper-btn"
-                  aria-label="파일뷰 대기 시간 0.5초 늘리기"
-                  onClick={() => setTtsPauseSeconds(v => Math.min(5, parseFloat((v + 0.5).toFixed(1))))}
-                >+</button>
+                  className="fileview-restart-button"
+                  aria-label="처음부터 다시 듣기"
+                  title="처음부터 다시 듣기"
+                  onClick={() => { setShowSettings(false); playFromStart(); }}
+                >
+                  ↺ 처음부터
+                </button>
               </div>
-            </div>
-
-            <div className="settings-section-title">문장 강조</div>
-
-            <div className="settings-item-row highlight-color-row">
-              <span className="settings-item-label">강조 배경색 · {activeHighlightColor.label}</span>
-              <div className="highlight-color-options" role="radiogroup" aria-label="TTS 문장 강조 배경색">
-                {FILEVIEW_HIGHLIGHT_OPTIONS.map((option) => {
-                  const selected = option.id === ttsHighlightColor;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      className="highlight-color-option"
-                      role="radio"
-                      aria-checked={selected}
-                      aria-label={option.label}
-                      title={option.label}
-                      onClick={() => setTtsHighlightColor(option.id)}
-                      style={{ backgroundColor: option.swatch }}
-                    >
-                      {selected ? '✓' : ''}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="settings-item-row highlight-intensity-row" style={{ marginBottom: '30px' }}>
-              <div className="highlight-intensity-heading">
-                <label className="settings-item-label" htmlFor="fileview-highlight-intensity">강조 강도</label>
-                <span className="highlight-intensity-value">{ttsHighlightIntensity}%</span>
-              </div>
-              <input
-                id="fileview-highlight-intensity"
-                className="highlight-intensity-slider"
-                type="range"
-                min="0"
-                max="100"
-                step="5"
-                value={ttsHighlightIntensity}
-                aria-valuetext={`${ttsHighlightIntensity}%`}
-                onChange={(event) => setTtsHighlightIntensity(Number(event.target.value))}
-              />
-            </div>
-
-            <div id="fileview-font-title" className="settings-section-title">본문 글꼴</div>
-            <div className="fileview-font-picker" role="group" aria-labelledby="fileview-font-title">
-              <button type="button" aria-pressed={fontMode === 'main'} onClick={() => updateFontMode('main')}>
-                메인 글꼴 따르기
-              </button>
-              <button type="button" aria-pressed={fontMode === 'rubik'} onClick={() => updateFontMode('rubik')}>
-                영문 Rubik 500
-              </button>
-            </div>
-
-            {/* 본문 화면 표시 및 읽기 설정 섹션 */}
-            <div className="settings-item-row">
-              <span className="settings-item-label">본문 화면 표시</span>
-              <select
-                value={viewMode}
-                onChange={(e) => handleViewModeChange(e.target.value)}
-                style={{
-                  padding: '6px 10px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border-color)',
-                  backgroundColor: 'var(--secondary-bg)',
-                  color: 'var(--text-color)',
-                  fontSize: '0.9rem',
-                  outline: 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                <option value="all">한영 모두 보기</option>
-                <option value="korean">한글만 보기</option>
-                <option value="english">영어만 보기</option>
-              </select>
-            </div>
-
-            <div className="settings-item-row">
-              <span className="settings-item-label">음성 읽기 설정</span>
-              <select
-                value={skipKorean}
-                onChange={(e) => setSkipKorean(e.target.value)}
-                style={{
-                  padding: '6px 10px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border-color)',
-                  backgroundColor: 'var(--secondary-bg)',
-                  color: 'var(--text-color)',
-                  fontSize: '0.9rem',
-                  outline: 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                <option value="none">한영 모두 읽기 (KE)</option>
-                <option value="english">한글만 읽기 (K)</option>
-                <option value="korean">영어만 읽기 (E)</option>
-              </select>
-            </div>
-
-            <div className="settings-item-row" style={{ marginTop: '24px' }}>
-              <span className="settings-item-label">영어 문장당 읽기 횟수</span>
-              <div className="stepper-control">
-                <button className="stepper-btn" onClick={() => setRepeatTimes(v => Math.max(1, v - 1))}>-</button>
-                <span className="stepper-value" style={{ color: '#79a1eb' }}>
-                  {`${repeatTimes}회`}
-                </span>
-                <button className="stepper-btn" onClick={() => setRepeatTimes(v => Math.min(10, v + 1))}>+</button>
-              </div>
-            </div>
-
-            <div className="settings-item-row" style={{ marginTop: '24px' }}>
-              <span className="settings-item-label">처음부터 다시 듣기</span>
-              <button
-                type="button"
-                className="stepper-btn"
-                aria-label="처음부터 다시 듣기"
-                title="처음부터 다시 듣기"
-                onClick={() => { setShowSettings(false); playFromStart(); }}
-                style={{ padding: '6px 16px', fontSize: '0.85rem', fontWeight: 'bold' }}
-              >
-                ↺ 처음부터
-              </button>
             </div>
 
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
