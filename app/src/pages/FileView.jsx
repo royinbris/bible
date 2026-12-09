@@ -1320,7 +1320,7 @@ export default function FileView() {
           background: var(--bg-color);
           color: var(--text-color);
           font: inherit;
-          font-size: 0.78rem;
+          font-size: 0.85rem;
           line-height: 1.35;
           text-align: start;
           cursor: pointer;
