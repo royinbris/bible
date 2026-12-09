@@ -4,7 +4,7 @@ import hljs from 'highlight.js';
 import { useBible } from '../context/BibleContext';
 import { useSettings } from '../context/SettingsContext';
 import { TTS_SETTINGS_SYNCED_EVENT } from '../lib/ttsSyncSettings';
-import { buildFileViewPlaylist, getFileViewSentenceRange, paintFileViewHighlight } from '../lib/fileViewTtsRanges';
+import { buildFileViewPlaylist, getChapterAtViewport, getChapterHeadings, getFileViewSentenceRange, paintFileViewHighlight } from '../lib/fileViewTtsRanges';
 import 'highlight.js/styles/github-dark.css'; // 기본 하이라이트 스타일 시트 (다크 테마)
 
 // Marked 설정 초기화 (highlight.js 연동)
@@ -41,6 +41,7 @@ const FILEVIEW_HIGHLIGHT_OPTIONS = [
 ];
 const DEFAULT_FILEVIEW_HIGHLIGHT_COLOR = 'yellow';
 const DEFAULT_FILEVIEW_HIGHLIGHT_INTENSITY = 60;
+const FILEVIEW_FONT_MODE_KEY = 'fileview_font_mode';
 
 // 마크다운 HTML이 TTS 재생 상태 변화(isSpeaking 등)로 인해 리셋되는 것을 막기 위한 메모 컴포넌트
 const MarkdownRenderer = React.memo(({ html, style, previewRef }) => {
@@ -201,8 +202,12 @@ export default function FileView() {
   });
   const [isEditorMode, setIsEditorMode] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
+  const [fontMode, setFontMode] = useState(() =>
+    localStorage.getItem(FILEVIEW_FONT_MODE_KEY) === 'main' ? 'main' : 'rubik'
+  );
   const [outlineHeadings, setOutlineHeadings] = useState([]);
   const [currentChapter, setCurrentChapter] = useState(null);
+  const [visibleChapter, setVisibleChapter] = useState(null);
   const [outlineTarget, setOutlineTarget] = useState(null);
   const outlineDialogRef = useRef(null);
 
@@ -544,7 +549,7 @@ export default function FileView() {
   }, [skipKorean, repeatTimes]);
 
   // marked 변환 결과 렌더링 (viewMode에 따라 화면 표시 필터링)
-  const getRenderedHtml = () => {
+  const renderedHtml = useMemo(() => {
     let processed = preprocessMarkdown(markdown);
     if (viewMode !== 'all') {
       const lines = processed.split('\n');
@@ -563,7 +568,40 @@ export default function FileView() {
       processed = filteredLines.join('\n');
     }
     return applyBilingualTypography(marked.parse(processed));
-  };
+  }, [markdown, viewMode]);
+
+  useEffect(() => {
+    const container = previewRef.current;
+    if (!container) return;
+    const headings = getChapterHeadings(container, { includeHidden: isEditorMode });
+    if (isEditorMode || !headings.size) {
+      setVisibleChapter(headings.values().next().value ?? null);
+      return;
+    }
+
+    let frame;
+    const updateChapter = () => {
+      setVisibleChapter(getChapterAtViewport(container, headings));
+    };
+    const scheduleUpdate = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(updateChapter);
+    };
+    const observer = new ResizeObserver(scheduleUpdate);
+    observer.observe(container);
+    container.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate);
+    document.fonts?.addEventListener('loadingdone', scheduleUpdate);
+    updateChapter();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      container.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      document.fonts?.removeEventListener('loadingdone', scheduleUpdate);
+    };
+  }, [renderedHtml, isEditorMode, twoColumn, fontMode, settings.fontSize, settings.fontFamily,
+    settings.fontWeight, settings.lineHeight, settings.horizontalPadding]);
 
   const openOutline = () => {
     const headings = Array.from(previewRef.current.querySelectorAll('h1, h2, h3, h4, h5, h6'))
@@ -1115,6 +1153,11 @@ export default function FileView() {
   };
 
   // 설정 초기화 (↻ 클릭 시)
+  const updateFontMode = (mode) => {
+    setFontMode(mode);
+    localStorage.setItem(FILEVIEW_FONT_MODE_KEY, mode);
+  };
+
   const handleResetSettings = () => {
     setTtsSpeedEn(1.0);
     setTtsSpeedKo(1.0);
@@ -1122,6 +1165,7 @@ export default function FileView() {
     localStorage.setItem('rate_ko', '1.0');
     setSkipKorean('none');
     handleViewModeChange('all');
+    updateFontMode('rubik');
     setRepeatTimes(1);
     setTtsPauseSeconds(0);
     setTtsHighlightColor(DEFAULT_FILEVIEW_HIGHLIGHT_COLOR);
@@ -1130,6 +1174,7 @@ export default function FileView() {
   };
 
   const isDarkTheme = document.documentElement.getAttribute('data-theme') === 'dark';
+  const displayedChapter = (isSpeaking ? currentChapter : null) || visibleChapter;
 
   return (
     <div className="fileview-container" style={{
@@ -1263,15 +1308,31 @@ export default function FileView() {
         }
         .fileview-current-chapter {
           flex-shrink: 0;
-          padding: 5px 16px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          width: 100%;
+          min-height: 36px;
+          padding: 4px 16px;
+          border: 0;
           border-top: 1px solid var(--border-color);
           background: var(--bg-color);
           color: var(--text-color);
+          font: inherit;
           font-size: 0.78rem;
           line-height: 1.35;
+          text-align: start;
+          cursor: pointer;
+        }
+        .fileview-current-chapter span {
+          min-width: 0;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
+        }
+        .fileview-current-chapter svg {
+          flex-shrink: 0;
         }
         .editor-pane, .preview-pane {
           flex: 1;
@@ -1304,12 +1365,31 @@ export default function FileView() {
           font-weight: 400;
         }
         .preview-content .fileview-en {
-          font-family: 'Rubik', 'Helvetica Neue', Arial, sans-serif;
-          font-weight: 500;
-          letter-spacing: 0.01em;
-          color: var(--text-color);
-          -webkit-font-smoothing: antialiased;
-          text-rendering: optimizeLegibility;
+          font-family: var(--fileview-english-font, inherit);
+          font-weight: var(--fileview-english-weight, inherit);
+          letter-spacing: var(--fileview-english-spacing, inherit);
+        }
+        .fileview-font-picker {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+          margin-bottom: 24px;
+        }
+        .fileview-font-picker button {
+          min-height: 44px;
+          padding: 6px;
+          border: 1px solid #596274;
+          border-radius: 10px;
+          background-color: #20242e;
+          color: #e2e8f0;
+          font: inherit;
+          font-size: 0.82rem;
+          cursor: pointer;
+        }
+        .fileview-font-picker button[aria-pressed="true"] {
+          border-color: #79a1eb;
+          background-color: #2b3d5b;
+          color: #fff;
         }
         .preview-pane {
           position: relative;
@@ -1900,10 +1980,15 @@ export default function FileView() {
           <div ref={highlightLayerRef} className="fileview-tts-layer" aria-hidden="true" />
           <MarkdownRenderer 
             previewRef={previewRef}
-            html={getRenderedHtml()}
+            html={renderedHtml}
             style={{ 
               fontSize: `${settings.fontSize}px`,
-              fontFamily: settings.fontFamily !== 'System Default' ? settings.fontFamily : undefined,
+              fontFamily: settings.fontFamily !== 'System Default'
+                ? settings.fontFamily
+                : fontMode === 'main' ? 'inherit' : undefined,
+              '--fileview-english-font': fontMode === 'rubik' ? "'Rubik', 'Helvetica Neue', Arial, sans-serif" : undefined,
+              '--fileview-english-weight': fontMode === 'rubik' ? '500' : undefined,
+              '--fileview-english-spacing': fontMode === 'rubik' ? '0.01em' : undefined,
               fontWeight: settings.fontWeight,
               lineHeight: settings.lineHeight,
               paddingLeft: `${settings.horizontalPadding}rem`,
@@ -1913,10 +1998,20 @@ export default function FileView() {
         </div>
       </div>
 
-      {isSpeaking && currentChapter && (
-        <div className="fileview-current-chapter" role="status" title={currentChapter}>
-          {currentChapter}
-        </div>
+      {markdown.trim() && (
+        <button
+          type="button"
+          className="fileview-current-chapter"
+          onClick={openOutline}
+          aria-haspopup="dialog"
+          aria-label={displayedChapter ? `${displayedChapter}, 목차 열기` : '목차 열기'}
+          title={displayedChapter || '목차 열기'}
+        >
+          <span>{displayedChapter || '목차'}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="m6 14 6-6 6 6" />
+          </svg>
+        </button>
       )}
 
       {/* 3. 읽기 설정 모달 팝업 (스크린샷 매칭 디자인) */}
@@ -2027,6 +2122,16 @@ export default function FileView() {
                 aria-valuetext={`${ttsHighlightIntensity}%`}
                 onChange={(event) => setTtsHighlightIntensity(Number(event.target.value))}
               />
+            </div>
+
+            <div id="fileview-font-title" className="settings-section-title">본문 글꼴</div>
+            <div className="fileview-font-picker" role="group" aria-labelledby="fileview-font-title">
+              <button type="button" aria-pressed={fontMode === 'main'} onClick={() => updateFontMode('main')}>
+                메인 글꼴 따르기
+              </button>
+              <button type="button" aria-pressed={fontMode === 'rubik'} onClick={() => updateFontMode('rubik')}>
+                영문 Rubik 500
+              </button>
             </div>
 
             {/* 본문 화면 표시 및 읽기 설정 섹션 */}

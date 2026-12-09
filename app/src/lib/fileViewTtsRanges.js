@@ -19,14 +19,14 @@ function splitSentences(text) {
   }));
 }
 
-function getChapterHeadings(container) {
+export function getChapterHeadings(container, { includeHidden = false } = {}) {
   const headings = Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6'))
     .map((element) => ({
       element,
       level: Number(element.tagName.slice(1)),
       title: element.textContent.trim(),
     }))
-    .filter(({ element, title }) => title && element.getClientRects().length);
+    .filter(({ element, title }) => title && (includeHidden || element.getClientRects().length));
   const namedChapters = headings.filter(({ title }) =>
     /^(?:chapter\b|챕터(?:\s|\d|$)|제\s*\d+\s*장|\d+\s*장(?:\s|[.:：]|$))/iu.test(title)
   );
@@ -38,6 +38,31 @@ function getChapterHeadings(container) {
   const chapterLevel = topHeadings.length === 1 ? levels[1] ?? levels[0] : levels[0];
   return new Map(headings.filter(({ level }) => level === chapterLevel)
     .map(({ element, title }) => [element, title]));
+}
+
+export function getChapterAtViewport(container, headings) {
+  const viewport = container.getBoundingClientRect();
+  const style = getComputedStyle(container);
+  const padding = parseFloat(style.paddingLeft);
+  const gap = parseFloat(style.columnGap) || 0;
+  const columnWidth = (container.clientWidth - padding - parseFloat(style.paddingRight) + gap) / 2;
+  const currentColumn = style.columnCount === '2' && columnWidth > 0
+    ? Math.floor((container.scrollLeft + 1) / columnWidth)
+    : 0;
+
+  let chapter = headings.values().next().value ?? null;
+  for (const [heading, title] of headings) {
+    const rect = heading.getClientRects()[0];
+    if (!rect) continue;
+    const headingColumn = style.columnCount === '2' && columnWidth > 0
+      ? Math.floor((rect.left - viewport.left + container.scrollLeft - padding + 1) / columnWidth)
+      : 0;
+    if (headingColumn < currentColumn ||
+        (headingColumn === currentColumn && rect.top <= viewport.top + 24)) {
+      chapter = title;
+    }
+  }
+  return chapter;
 }
 
 export function buildFileViewPlaylist(container) {
