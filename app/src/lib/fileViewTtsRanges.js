@@ -19,8 +19,31 @@ function splitSentences(text) {
   }));
 }
 
+function getChapterHeadings(container) {
+  const headings = Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6'))
+    .map((element) => ({
+      element,
+      level: Number(element.tagName.slice(1)),
+      title: element.textContent.trim(),
+    }))
+    .filter(({ element, title }) => title && element.getClientRects().length);
+  const namedChapters = headings.filter(({ title }) =>
+    /^(?:chapter\b|챕터(?:\s|\d|$)|제\s*\d+\s*장|\d+\s*장(?:\s|[.:：]|$))/iu.test(title)
+  );
+  if (namedChapters.length) return new Map(namedChapters.map(({ element, title }) => [element, title]));
+
+  // A single document title often sits above the actual sections.
+  const levels = [...new Set(headings.map(({ level }) => level))].sort((a, b) => a - b);
+  const topHeadings = headings.filter(({ level }) => level === levels[0]);
+  const chapterLevel = topHeadings.length === 1 ? levels[1] ?? levels[0] : levels[0];
+  return new Map(headings.filter(({ level }) => level === chapterLevel)
+    .map(({ element, title }) => [element, title]));
+}
+
 export function buildFileViewPlaylist(container) {
   const playlist = [];
+  const chapterHeadings = getChapterHeadings(container);
+  let chapter = null;
   let text = '';
   let nodes = [];
 
@@ -42,7 +65,7 @@ export function buildFileViewPlaylist(container) {
           end: Math.min(end, nodeEnd) - nodeStart,
         });
       }
-      if (parts.length) playlist.push({ text: original, parts });
+      if (parts.length) playlist.push({ text: original, parts, chapter });
     }
     text = '';
     nodes = [];
@@ -62,6 +85,7 @@ export function buildFileViewPlaylist(container) {
         }
         const boundary = BLOCK_TAGS.has(child.tagName) || child.tagName === 'BR';
         if (boundary) flush();
+        if (chapterHeadings.has(child)) chapter = chapterHeadings.get(child);
         walk(child);
         if (boundary) flush();
       }

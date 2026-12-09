@@ -202,6 +202,7 @@ export default function FileView() {
   const [isEditorMode, setIsEditorMode] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [outlineHeadings, setOutlineHeadings] = useState([]);
+  const [currentChapter, setCurrentChapter] = useState(null);
   const [outlineTarget, setOutlineTarget] = useState(null);
   const outlineDialogRef = useRef(null);
 
@@ -923,6 +924,7 @@ export default function FileView() {
       }
       
       if (currentToken !== playTokenRef.current) return;
+      setCurrentChapter(sentenceObj.chapter);
       highlightSentence(sentenceObj);
       saveResumePosition(state.currentFileName, index, state.skipKorean);
       consecutiveServerFailRef.current = 0;
@@ -981,6 +983,7 @@ export default function FileView() {
     setIsSpeaking(false);
     setIsPaused(false);
     setCurrentIndex(0);
+    setCurrentChapter(null);
     highlightSentence(null);
     setStatusMessage('0');
   };
@@ -1132,7 +1135,7 @@ export default function FileView() {
     <div className="fileview-container" style={{
       display: 'flex',
       flexDirection: 'column',
-      height: 'calc(100vh - 120px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px))',
+      height: '100%',
       backgroundColor: 'var(--bg-color)',
       color: 'var(--text-color)',
       '--fileview-tts-highlight-bg': highlightBackground,
@@ -1257,6 +1260,18 @@ export default function FileView() {
           flex: 1;
           overflow: hidden;
           position: relative;
+        }
+        .fileview-current-chapter {
+          flex-shrink: 0;
+          padding: 5px 16px;
+          border-top: 1px solid var(--border-color);
+          background: var(--bg-color);
+          color: var(--text-color);
+          font-size: 0.78rem;
+          line-height: 1.35;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
         .editor-pane, .preview-pane {
           flex: 1;
@@ -1897,6 +1912,12 @@ export default function FileView() {
           />
         </div>
       </div>
+
+      {isSpeaking && currentChapter && (
+        <div className="fileview-current-chapter" role="status" title={currentChapter}>
+          {currentChapter}
+        </div>
+      )}
 
       {/* 3. 읽기 설정 모달 팝업 (스크린샷 매칭 디자인) */}
       {showSettings && (

@@ -2851,6 +2851,10 @@ body.tts-active .floating-tts-btn {
   padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
 }
 
+.app-container.fileview-page {
+  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + var(--fileview-player-height)) !important;
+}
+
 .tts-keyboard-hint {
   position: fixed;
   left: 50%;

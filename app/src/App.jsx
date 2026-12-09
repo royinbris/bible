@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import localforage from 'localforage';
 import { SettingsProvider } from './context/SettingsContext';
@@ -37,6 +37,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [isFirstRun, setIsFirstRun] = useState(true);
   const [error, setError] = useState(null);
+  const [fileViewPlayerHeight, setFileViewPlayerHeight] = useState(53);
 
   useEffect(() => {
     if (!location.pathname.startsWith('/read/')) {
@@ -189,11 +190,15 @@ function App() {
   }
 
   const isMassRoute = location.pathname.startsWith('/mass');
+  const isFileViewRoute = location.pathname === '/fileview';
 
   return (
     <SettingsProvider>
       <BibleProvider>
-        <div className={`app-container ${location.pathname.startsWith('/mass') ? 'mass-page' : ''} ${location.pathname === '/' || location.pathname === '/home' ? 'home-page' : ''} ${location.pathname.startsWith('/read/') ? 'reader-page' : ''}`}>
+        <div
+          className={`app-container ${isMassRoute ? 'mass-page' : ''} ${isFileViewRoute ? 'fileview-page' : ''} ${location.pathname === '/' || location.pathname === '/home' ? 'home-page' : ''} ${location.pathname.startsWith('/read/') ? 'reader-page' : ''}`}
+          style={isFileViewRoute ? { '--fileview-player-height': `${fileViewPlayerHeight}px` } : undefined}
+        >
           <DebugPanel />
           {/* DailyMass 컴포넌트를 Routes 외부로 분리하고 display 속성으로 제어하여 Keep-Alive 처리 */}
           <div style={{ display: isMassRoute ? 'contents' : 'none' }}>
@@ -203,7 +208,7 @@ function App() {
             id="page-scroll"
             style={{
               flex: 1,
-              overflowY: isMassRoute ? 'hidden' : 'auto',
+              overflowY: isMassRoute || isFileViewRoute ? 'hidden' : 'auto',
               WebkitOverflowScrolling: 'touch',
               overscrollBehavior: 'contain',
             }}
@@ -222,7 +227,7 @@ function App() {
             </Routes>
           </div>
         </div>
-        <GlobalBottomBar />
+        <GlobalBottomBar onFileViewPlayerResize={isFileViewRoute ? setFileViewPlayerHeight : undefined} />
       </BibleProvider>
     </SettingsProvider>
   );
@@ -232,7 +237,7 @@ function App() {
 // GlobalBottomBar (고정 4탭)
 // ──────────────────────────────────────────────
 
-function GlobalBottomBar() {
+function GlobalBottomBar({ onFileViewPlayerResize }) {
   const {
     isSpeaking, ttsHandlers,
     isPaused, ttsSpeed, setTtsSpeed,
@@ -251,12 +256,23 @@ function GlobalBottomBar() {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const speedRestartTimer = useRef(null);
+  const bibleBarRef = useRef(null);
   // Space+화살표 페이지 넘김 코드 추적 (Space 탭=일시정지 토글과 구분)
   const spaceHeldRef = useRef(false);
   const spaceChordUsedRef = useRef(false);
 
   const navigate = useNavigate();
   const location = useLocation();
+
+  useLayoutEffect(() => {
+    const bar = bibleBarRef.current;
+    if (!bar || !onFileViewPlayerResize) return;
+    const measure = () => onFileViewPlayerResize(bar.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [onFileViewPlayerResize]);
 
   const changeSpeed = useCallback((newSpeed) => {
     setTtsSpeed(newSpeed);
@@ -636,7 +652,7 @@ function GlobalBottomBar() {
 
       {/* ── 부메뉴 (성경 도메인): 주메뉴 바로 위 ── */}
       {isBiblePage && (
-        <div style={{
+        <div ref={bibleBarRef} style={{
           position: 'fixed',
           bottom: 'calc(64px + env(safe-area-inset-bottom, 0px))',
           left: 0, right: 0, zIndex: 1290,
