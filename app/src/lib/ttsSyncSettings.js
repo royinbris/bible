@@ -2,6 +2,10 @@ export const TTS_SETTINGS_SYNCED_EVENT = 'bible:tts-settings-synced';
 
 const SKIP_KOREAN_VALUES = new Set(['none', 'korean', 'english']);
 const SUPERTONIC_VOICES = new Set(['M1', 'M2', 'M3', 'M4', 'M5', 'F1', 'F2', 'F3', 'F4', 'F5']);
+export function normalizeNarrationModel(model) {
+  return model === 'chatterbox-turbo' ? model : 'supertonic-3';
+}
+
 const SUPERTONIC_FORMATS = new Set(['wav', 'aac']);
 const FILEVIEW_HIGHLIGHT_COLORS = new Set(['yellow', 'green', 'blue', 'pink', 'purple', 'white']);
 
@@ -60,6 +64,7 @@ export function collectTtsSyncSettings() {
     repeatTimes: Math.floor(clampNumber(localStorage.getItem('repeat_times'), 1, 10, 1)),
     skipKorean: SKIP_KOREAN_VALUES.has(skipKorean) ? skipKorean : 'none',
     supertonic: {
+      model: normalizeNarrationModel(localStorage.getItem('supertonic_model')),
       voice: SUPERTONIC_VOICES.has(supertonicVoice) ? supertonicVoice : 'M1',
       format: SUPERTONIC_FORMATS.has(supertonicFormat) ? supertonicFormat : 'wav',
       spatial: localStorage.getItem('supertonic_spatial') === 'true'
@@ -97,6 +102,7 @@ export function applyTtsSyncSettings(value) {
     repeatTimes: Math.floor(clampNumber(value.repeatTimes, 1, 10, 1)),
     skipKorean: SKIP_KOREAN_VALUES.has(value.skipKorean) ? value.skipKorean : 'none',
     supertonic: {
+      model: normalizeNarrationModel(supertonic.model ?? localStorage.getItem('supertonic_model')),
       voice: SUPERTONIC_VOICES.has(supertonic.voice) ? supertonic.voice : 'M1',
       format: SUPERTONIC_FORMATS.has(supertonic.format) ? supertonic.format : 'wav',
       spatial: supertonic.spatial === true
@@ -119,6 +125,7 @@ export function applyTtsSyncSettings(value) {
   localStorage.setItem('repeat_times', normalized.repeatTimes.toString());
   localStorage.setItem('repeat_english', (normalized.repeatTimes > 1).toString());
   localStorage.setItem('skip_korean', normalized.skipKorean);
+  localStorage.setItem('supertonic_model', normalized.supertonic.model);
   localStorage.setItem('supertonic_voice', normalized.supertonic.voice);
   localStorage.setItem('supertonic_fmt', normalized.supertonic.format);
   localStorage.setItem('supertonic_spatial', normalized.supertonic.spatial.toString());

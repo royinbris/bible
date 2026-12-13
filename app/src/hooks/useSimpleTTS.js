@@ -10,6 +10,10 @@ import { renderTick } from '../lib/debugLog';
 let activeTTSInstance = null;
 let ttsInstanceSeq = 0;
 
+function clipKey(id, model) {
+  return model === 'chatterbox-turbo' ? ['model', model, id] : id;
+}
+
 export function useSimpleTTS(items, activePathPrefix = '') {
   const instanceIdRef = useRef(++ttsInstanceSeq);
   const {
@@ -24,6 +28,7 @@ export function useSimpleTTS(items, activePathPrefix = '') {
     isPaused,
     supertonicEnabled,
     supertonicUrl,
+    supertonicModel,
     supertonicVoice,
     supertonicFmt,
     supertonicToken,
@@ -43,6 +48,7 @@ export function useSimpleTTS(items, activePathPrefix = '') {
   // 🎧 Supertonic3 연동
   const supertonicEnabledRef = useRef(supertonicEnabled);
   const supertonicUrlRef = useRef(supertonicUrl);
+  const supertonicModelRef = useRef(supertonicModel);
   const supertonicVoiceRef = useRef(supertonicVoice);
   const supertonicFmtRef = useRef(supertonicFmt);
   const supertonicTokenRef = useRef(supertonicToken);
@@ -83,13 +89,13 @@ export function useSimpleTTS(items, activePathPrefix = '') {
 
   const useSupertonic = () => supertonicEnabledRef.current && !!supertonicUrlRef.current;
 
-  const synthUrlFor = (text, fmtOverride) => {
+  const synthUrlFor = (text, fmtOverride, model = supertonicModelRef.current) => {
     const base = supertonicUrlRef.current.replace(/\/$/, '');
     const v = encodeURIComponent(supertonicVoiceRef.current || 'M1');
     const f = encodeURIComponent(fmtOverride || supertonicFmtRef.current || 'wav');
     const tk = encodeURIComponent(supertonicTokenRef.current || '');
     const sp = supertonicSpatialRef.current ? '&spatial=1' : '';
-    return `${base}/synth?token=${tk}&voice=${v}&fmt=${f}${sp}&text=${encodeURIComponent(text)}`;
+    return `${base}/synth?token=${tk}&voice=${v}&fmt=${f}${sp}&model=${encodeURIComponent(model)}&text=${encodeURIComponent(text)}`;
   };
 
   // 오프라인 저장분 우선, 없으면 라이브 생성
@@ -100,13 +106,14 @@ export function useSimpleTTS(items, activePathPrefix = '') {
     const item = items2[index];
     const text = cleanTextForSpeech(item.text);
     if (!text) { audioCacheRef.current[index] = Promise.resolve(null); return; }
+    const model = supertonicModelRef.current;
     audioCacheRef.current[index] = (async () => {
       try {
-        const blob = await getClip(item.id);        // 다운로드해 둔 게 있으면 그걸 사용(오프라인)
+        const blob = await getClip(clipKey(item.id, model));        // 다운로드해 둔 게 있으면 그걸 사용(오프라인)
         if (blob) return URL.createObjectURL(blob);
       } catch (e) { /* ignore */ }
       try {
-        const r = await fetch(synthUrlFor(text));
+        const r = await fetch(synthUrlFor(text, undefined, model));
         if (!r.ok) return { error: r.status === 401 || r.status === 403 ? 'All4me 인증에 실패했습니다. 설정의 접속 토큰을 확인해 주세요.' : `All4me 음성 생성 실패 (HTTP ${r.status}).` };
         const b = await r.blob();
         return URL.createObjectURL(b);
@@ -122,14 +129,15 @@ export function useSimpleTTS(items, activePathPrefix = '') {
     const items2 = itemsRef.current.filter(it => cleanTextForSpeech(it.text));
     offlineCancelRef.current = false;
     downloadingRef.current = true;
+    const model = supertonicModelRef.current;
     setOfflineState({ status: 'downloading', done: 0, total: items2.length });
     for (let i = 0; i < items2.length; i++) {
       if (offlineCancelRef.current) { downloadingRef.current = false; setOfflineState({ status: 'idle', done: i, total: items2.length }); return; }
       const item = items2[i];
       try {
-        if (!(await hasClip(item.id))) {
-          const r = await fetch(synthUrlFor(cleanTextForSpeech(item.text), 'aac'));
-          if (r.ok) await putClip(item.id, await r.blob());
+        if (!(await hasClip(clipKey(item.id, model)))) {
+          const r = await fetch(synthUrlFor(cleanTextForSpeech(item.text), 'aac', model));
+          if (r.ok) await putClip(clipKey(item.id, model), await r.blob());
         }
       } catch (e) { /* 실패 절은 건너뜀(재생 시 라이브로 폴백) */ }
       setOfflineState({ status: 'downloading', done: i + 1, total: items2.length });
@@ -230,6 +238,7 @@ export function useSimpleTTS(items, activePathPrefix = '') {
 
   // 목소리/형식 변경 시: 캐시 폐기 후 현재 구절부터 새 음원으로 재생성·재생
   useEffect(() => {
+    supertonicModelRef.current = supertonicModel;
     supertonicVoiceRef.current = supertonicVoice;
     supertonicFmtRef.current = supertonicFmt;
     supertonicSpatialRef.current = supertonicSpatial;
@@ -243,7 +252,7 @@ export function useSimpleTTS(items, activePathPrefix = '') {
       setIsPaused(false);
       speakItemSupertonic(currentIndexRef.current, sessionRef.current);
     }
-  }, [supertonicVoice, supertonicFmt, supertonicSpatial]);
+  }, [supertonicModel, supertonicVoice, supertonicFmt, supertonicSpatial]);
 
   // Sync latest items
   useEffect(() => {

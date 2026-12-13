@@ -222,6 +222,7 @@ export default function FileView() {
     setTtsError,
     ttsSpeed,
     supertonicUrl,
+    supertonicModel,
     supertonicVoice,
     setSupertonicVoice,
     supertonicFmt,
@@ -420,6 +421,7 @@ export default function FileView() {
       ttsSpeedKo,
       ttsPauseSeconds,
       supertonicUrl,
+      supertonicModel,
       supertonicVoice,
       supertonicFmt,
       supertonicToken,
@@ -438,6 +440,7 @@ export default function FileView() {
     ttsSpeedKo,
     ttsPauseSeconds,
     supertonicUrl,
+    supertonicModel,
     supertonicVoice,
     supertonicFmt,
     supertonicToken,
@@ -680,7 +683,7 @@ export default function FileView() {
   const synthUrl = (text) => {
     const state = stateRef.current;
     return `${state.supertonicUrl}/synth?token=${encodeURIComponent(state.supertonicToken)}` +
-      `&voice=${encodeURIComponent(state.supertonicVoice)}&fmt=${encodeURIComponent(state.supertonicFmt)}` +
+      `&voice=${encodeURIComponent(state.supertonicVoice)}&model=${encodeURIComponent(state.supertonicModel)}&fmt=${encodeURIComponent(state.supertonicFmt)}` +
       `${state.supertonicSpatial ? '&spatial=1' : ''}` +
       `&text=${encodeURIComponent(text)}`;
   };
@@ -698,11 +701,12 @@ export default function FileView() {
   };
 
   const fetchAudioWithRetry = async (text, index, delays = [500, 1000, 2000, 4000]) => {
+    const url = synthUrl(text);
     lastFetchErrorRef.current = '';
     for (let attempt = 0; attempt <= delays.length; attempt++) {
       const t0 = Date.now();
       try {
-        const response = await fetch(synthUrl(text));
+        const response = await fetch(url);
         if (response.ok) {
           const blob = await response.blob();
           lastFetchErrorRef.current = '';
@@ -998,6 +1002,16 @@ export default function FileView() {
       setIsPaused(true);
     }
   };
+
+  useEffect(() => {
+    const state = stateRef.current;
+    playTokenRef.current++;
+    clearTimeout(transitionTimerRef.current);
+    audioPlayerRef.current?.pause();
+    audioPlayerRef.current?.removeAttribute('src');
+    revokeAllAudioCache();
+    if (state.isSpeaking && !state.isPaused) speakNext(state.currentIndex);
+  }, [supertonicModel]);
 
   const resumeTts = () => {
     if (audioPlayerRef.current) {

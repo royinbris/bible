@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { applyTtsSyncSettings, collectTtsSyncSettings } from '../lib/ttsSyncSettings';
+import { applyTtsSyncSettings, collectTtsSyncSettings, normalizeNarrationModel } from '../lib/ttsSyncSettings';
 
 const BibleContext = createContext();
 
@@ -299,6 +299,7 @@ export function BibleProvider({ children }) {
     // 기본값: 사용자 Mac의 Tailscale HTTPS 주소
     return (saved !== null && saved !== undefined) ? saved : 'https://roy-macbookair.tailf4ccb7.ts.net';
   });
+  const [supertonicModel, setSupertonicModel] = useState(() => normalizeNarrationModel(localStorage.getItem('supertonic_model')));
   const [supertonicVoice, setSupertonicVoice] = useState(() => {
     return localStorage.getItem('supertonic_voice') || 'M1';
   });
@@ -373,6 +374,7 @@ export function BibleProvider({ children }) {
 
   useEffect(() => { localStorage.setItem('supertonic_enabled', supertonicEnabled.toString()); }, [supertonicEnabled]);
   useEffect(() => { localStorage.setItem('supertonic_url', supertonicUrl || ''); }, [supertonicUrl]);
+  useEffect(() => { localStorage.setItem('supertonic_model', supertonicModel); }, [supertonicModel]);
   useEffect(() => { localStorage.setItem('supertonic_voice', supertonicVoice || 'M1'); }, [supertonicVoice]);
   useEffect(() => { localStorage.setItem('supertonic_fmt', supertonicFmt || 'wav'); }, [supertonicFmt]);
   useEffect(() => { localStorage.setItem('supertonic_token', supertonicToken || ''); }, [supertonicToken]);
@@ -481,6 +483,7 @@ export function BibleProvider({ children }) {
               setHideEnglishVoices(syncedTts.hideEnglishVoices);
               setRepeatTimes(syncedTts.repeatTimes);
               setSkipKorean(syncedTts.skipKorean);
+              setSupertonicModel(syncedTts.supertonic.model);
               setSupertonicVoice(syncedTts.supertonic.voice);
               setSupertonicFmt(syncedTts.supertonic.format);
               setSupertonicSpatial(syncedTts.supertonic.spatial);
@@ -613,6 +616,8 @@ export function BibleProvider({ children }) {
       setSupertonicEnabled,
       supertonicUrl,
       setSupertonicUrl,
+      supertonicModel,
+      setSupertonicModel,
       supertonicVoice,
       setSupertonicVoice,
       supertonicFmt,
