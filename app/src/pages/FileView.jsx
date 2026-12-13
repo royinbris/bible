@@ -687,7 +687,7 @@ export default function FileView() {
     const state = stateRef.current;
     return `${state.supertonicUrl}/synth?token=${encodeURIComponent(state.supertonicToken)}` +
       `&voice=${encodeURIComponent(state.supertonicVoice)}&model=${encodeURIComponent(state.supertonicModel)}&fmt=${encodeURIComponent(state.supertonicFmt)}` +
-      `${state.supertonicSpatial ? '&spatial=1' : ''}` +
+      `&spatial=${state.supertonicSpatial ? '1' : '0'}` +
       (state.supertonicModel === 'chatterbox-turbo' && state.supertonicReference
         ? `&reference=${encodeURIComponent(state.supertonicReference)}` : '') +
       `&text=${encodeURIComponent(text)}`;
@@ -711,7 +711,7 @@ export default function FileView() {
     for (let attempt = 0; attempt <= delays.length; attempt++) {
       const t0 = Date.now();
       try {
-        const response = await fetch(url);
+        const response = await fetch(url, { cache: 'no-store' });
         if (response.ok) {
           const blob = await response.blob();
           lastFetchErrorRef.current = '';
@@ -1016,7 +1016,7 @@ export default function FileView() {
     audioPlayerRef.current?.removeAttribute('src');
     revokeAllAudioCache();
     if (state.isSpeaking && !state.isPaused) speakNext(state.currentIndex);
-  }, [supertonicModel, supertonicReference]);
+  }, [supertonicModel, supertonicReference, supertonicVoice, supertonicFmt, supertonicSpatial]);
 
   const resumeTts = () => {
     if (audioPlayerRef.current) {
@@ -1939,10 +1939,7 @@ export default function FileView() {
           {/* 목소리 설정 드롭박스 */}
           <select 
             value={supertonicVoice} 
-            onChange={(e) => {
-              setSupertonicVoice(e.target.value);
-              audioCacheRef.current = {};
-            }}
+            onChange={(e) => setSupertonicVoice(e.target.value)}
             style={{
               width: '36px',
               height: '36px',

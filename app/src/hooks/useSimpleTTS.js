@@ -10,7 +10,8 @@ import { renderTick } from '../lib/debugLog';
 let activeTTSInstance = null;
 let ttsInstanceSeq = 0;
 
-function clipKey(id, model, reference) {
+function clipKey(id, model, reference, spatial) {
+  if (spatial) return ['spatial', model, reference, id];
   if (model === 'chatterbox-turbo' && reference) return ['model', model, reference, id];
   return model === 'chatterbox-turbo' ? ['model', model, id] : id;
 }
@@ -92,12 +93,12 @@ export function useSimpleTTS(items, activePathPrefix = '') {
 
   const useSupertonic = () => supertonicEnabledRef.current && !!supertonicUrlRef.current;
 
-  const synthUrlFor = (text, fmtOverride, model, reference) => {
+  const synthUrlFor = (text, fmtOverride, model, reference, spatial) => {
     const base = supertonicUrlRef.current.replace(/\/$/, '');
     const v = encodeURIComponent(supertonicVoiceRef.current || 'M1');
     const f = encodeURIComponent(fmtOverride || supertonicFmtRef.current || 'wav');
     const tk = encodeURIComponent(supertonicTokenRef.current || '');
-    const sp = supertonicSpatialRef.current ? '&spatial=1' : '';
+    const sp = spatial ? '&spatial=1' : '&spatial=0';
     const ref = model === 'chatterbox-turbo' && reference ? '&reference=' + encodeURIComponent(reference) : '';
     return `${base}/synth?token=${tk}&voice=${v}&fmt=${f}${sp}&model=${encodeURIComponent(model)}${ref}&text=${encodeURIComponent(text)}`;
   };
@@ -112,13 +113,14 @@ export function useSimpleTTS(items, activePathPrefix = '') {
     if (!text) { audioCacheRef.current[index] = Promise.resolve(null); return; }
     const model = supertonicModelRef.current;
     const reference = supertonicReferenceRef.current;
+    const spatial = supertonicSpatialRef.current;
     audioCacheRef.current[index] = (async () => {
       try {
-        const blob = await getClip(clipKey(item.id, model, reference));        // 다운로드해 둔 게 있으면 그걸 사용(오프라인)
+        const blob = await getClip(clipKey(item.id, model, reference, spatial));        // 다운로드해 둔 게 있으면 그걸 사용(오프라인)
         if (blob) return URL.createObjectURL(blob);
       } catch (e) { /* ignore */ }
       try {
-        const r = await fetch(synthUrlFor(text, undefined, model, reference));
+        const r = await fetch(synthUrlFor(text, undefined, model, reference, spatial), { cache: 'no-store' });
         if (!r.ok) return { error: r.status === 401 || r.status === 403 ? 'All4me 인증에 실패했습니다. 설정의 접속 토큰을 확인해 주세요.' : `All4me 음성 생성 실패 (HTTP ${r.status}).` };
         const b = await r.blob();
         return URL.createObjectURL(b);
@@ -136,14 +138,15 @@ export function useSimpleTTS(items, activePathPrefix = '') {
     downloadingRef.current = true;
     const model = supertonicModelRef.current;
     const reference = supertonicReferenceRef.current;
+    const spatial = supertonicSpatialRef.current;
     setOfflineState({ status: 'downloading', done: 0, total: items2.length });
     for (let i = 0; i < items2.length; i++) {
       if (offlineCancelRef.current) { downloadingRef.current = false; setOfflineState({ status: 'idle', done: i, total: items2.length }); return; }
       const item = items2[i];
       try {
-        if (!(await hasClip(clipKey(item.id, model, reference)))) {
-          const r = await fetch(synthUrlFor(cleanTextForSpeech(item.text), 'aac', model, reference));
-          if (r.ok) await putClip(clipKey(item.id, model, reference), await r.blob());
+        if (!(await hasClip(clipKey(item.id, model, reference, spatial)))) {
+          const r = await fetch(synthUrlFor(cleanTextForSpeech(item.text), 'aac', model, reference, spatial), { cache: 'no-store' });
+          if (r.ok) await putClip(clipKey(item.id, model, reference, spatial), await r.blob());
         }
       } catch (e) { /* 실패 절은 건너뜀(재생 시 라이브로 폴백) */ }
       setOfflineState({ status: 'downloading', done: i + 1, total: items2.length });
