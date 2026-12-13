@@ -30,6 +30,8 @@ export default function SettingsSheet({ isOpen, onClose }) {
     setSupertonicUrl,
     supertonicModel,
     setSupertonicModel,
+    supertonicReference,
+    setSupertonicReference,
     supertonicVoice,
     setSupertonicVoice,
     supertonicFmt,
@@ -43,6 +45,43 @@ export default function SettingsSheet({ isOpen, onClose }) {
   const [activeSubTab, setActiveSubTab] = useState('appearance'); // 'appearance', 'data', 'audio', 'info'
   const [voices, setVoices] = useState([]);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [referenceList, setReferenceList] = useState([]);
+  const [referenceStatus, setReferenceStatus] = useState('');
+  const [referenceRefresh, setReferenceRefresh] = useState(0);
+
+  useEffect(() => {
+    if (!isOpen || activeSubTab !== 'audio' || !supertonicEnabled || supertonicModel !== 'chatterbox-turbo') return;
+    setReferenceList([]);
+    if (!supertonicUrl || !supertonicToken) {
+      setReferenceStatus('서버 주소와 접속 토큰을 입력해 주세요.');
+      return;
+    }
+    const controller = new AbortController();
+    setReferenceStatus('등록한 목소리를 불러오는 중…');
+    const load = setTimeout(async () => {
+      try {
+        const url = supertonicUrl.replace(/\/+$/, '') + '/voices?token=' + encodeURIComponent(supertonicToken);
+        const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+        if (!response.ok) throw new Error(String(response.status));
+        const data = await response.json();
+        if (!Array.isArray(data)) throw new Error('Invalid voice list');
+        const entries = data.filter(voice => typeof voice?.id === 'string' && typeof voice?.name === 'string');
+        if (controller.signal.aborted) return;
+        setReferenceList(entries);
+        setSupertonicReference(current => entries.some(voice => voice.id === current) ? current : '');
+        setReferenceStatus(entries.length ? '' : 'All4me에서 샘플 음성을 먼저 등록해 주세요.');
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setReferenceStatus(error.message === '403'
+          ? '접속 토큰을 확인해 주세요.'
+          : '목록을 불러오지 못했습니다. 맥의 All4me 웹 서버를 확인해 주세요.');
+      }
+    }, 250);
+    return () => {
+      clearTimeout(load);
+      controller.abort();
+    };
+  }, [isOpen, activeSubTab, supertonicEnabled, supertonicModel, supertonicUrl, supertonicToken, referenceRefresh, setSupertonicReference]);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -1024,9 +1063,29 @@ export default function SettingsSheet({ isOpen, onClose }) {
                       </select>
                     </label>
                     {supertonicModel === 'chatterbox-turbo' && (
-                      <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: 0 }}>
-                        영어는 Chatterbox 기본 음성으로, 한글이 포함된 문장은 Supertonic 목소리로 읽습니다.
-                      </p>
+                      <div style={{ display: 'grid', gap: '6px' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px' }}>
+                          <label style={{ display: 'grid', gap: '6px', flex: 1, minWidth: 0, fontSize: '0.8rem', fontWeight: '700' }}>
+                            Chatterbox 목소리
+                            <select
+                              value={supertonicReference}
+                              onChange={(e) => setSupertonicReference(e.target.value)}
+                              style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '2px solid var(--border-color)', backgroundColor: 'var(--card-bg, #fff)', color: 'var(--text-color)', fontSize: '0.85rem' }}
+                            >
+                              <option value="">기본 목소리</option>
+                              {supertonicReference && !referenceList.some(voice => voice.id === supertonicReference) && (
+                                <option value={supertonicReference}>현재 등록 목소리</option>
+                              )}
+                              {referenceList.map(voice => <option key={voice.id} value={voice.id}>{voice.name}</option>)}
+                            </select>
+                          </label>
+                          <div className="settings-action-buttons">
+                            <button type="button" onClick={() => setReferenceRefresh(value => value + 1)}>목록 새로고침</button>
+                          </div>
+                        </div>
+                        {referenceStatus && <p role="status" style={{ fontSize: '0.75rem', margin: 0 }}>{referenceStatus}</p>}
+                        <p style={{ fontSize: '0.75rem', margin: 0 }}>한글이 포함된 문장은 Supertonic 목소리로 읽습니다.</p>
+                      </div>
                     )}
 
                     <div style={{ display: 'flex', gap: '10px' }}>

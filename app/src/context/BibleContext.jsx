@@ -300,6 +300,7 @@ export function BibleProvider({ children }) {
     return (saved !== null && saved !== undefined) ? saved : 'https://roy-macbookair.tailf4ccb7.ts.net';
   });
   const [supertonicModel, setSupertonicModel] = useState(() => normalizeNarrationModel(localStorage.getItem('supertonic_model')));
+  const [supertonicReference, setSupertonicReference] = useState(() => localStorage.getItem('chatterbox_voice') || '');
   const [supertonicVoice, setSupertonicVoice] = useState(() => {
     return localStorage.getItem('supertonic_voice') || 'M1';
   });
@@ -375,6 +376,7 @@ export function BibleProvider({ children }) {
   useEffect(() => { localStorage.setItem('supertonic_enabled', supertonicEnabled.toString()); }, [supertonicEnabled]);
   useEffect(() => { localStorage.setItem('supertonic_url', supertonicUrl || ''); }, [supertonicUrl]);
   useEffect(() => { localStorage.setItem('supertonic_model', supertonicModel); }, [supertonicModel]);
+  useEffect(() => { localStorage.setItem('chatterbox_voice', supertonicReference); }, [supertonicReference]);
   useEffect(() => { localStorage.setItem('supertonic_voice', supertonicVoice || 'M1'); }, [supertonicVoice]);
   useEffect(() => { localStorage.setItem('supertonic_fmt', supertonicFmt || 'wav'); }, [supertonicFmt]);
   useEffect(() => { localStorage.setItem('supertonic_token', supertonicToken || ''); }, [supertonicToken]);
@@ -618,6 +620,8 @@ export function BibleProvider({ children }) {
       setSupertonicUrl,
       supertonicModel,
       setSupertonicModel,
+      supertonicReference,
+      setSupertonicReference,
       supertonicVoice,
       setSupertonicVoice,
       supertonicFmt,

@@ -223,6 +223,7 @@ export default function FileView() {
     ttsSpeed,
     supertonicUrl,
     supertonicModel,
+    supertonicReference,
     supertonicVoice,
     setSupertonicVoice,
     supertonicFmt,
@@ -422,6 +423,7 @@ export default function FileView() {
       ttsPauseSeconds,
       supertonicUrl,
       supertonicModel,
+      supertonicReference,
       supertonicVoice,
       supertonicFmt,
       supertonicToken,
@@ -441,6 +443,7 @@ export default function FileView() {
     ttsPauseSeconds,
     supertonicUrl,
     supertonicModel,
+    supertonicReference,
     supertonicVoice,
     supertonicFmt,
     supertonicToken,
@@ -685,6 +688,8 @@ export default function FileView() {
     return `${state.supertonicUrl}/synth?token=${encodeURIComponent(state.supertonicToken)}` +
       `&voice=${encodeURIComponent(state.supertonicVoice)}&model=${encodeURIComponent(state.supertonicModel)}&fmt=${encodeURIComponent(state.supertonicFmt)}` +
       `${state.supertonicSpatial ? '&spatial=1' : ''}` +
+      (state.supertonicModel === 'chatterbox-turbo' && state.supertonicReference
+        ? `&reference=${encodeURIComponent(state.supertonicReference)}` : '') +
       `&text=${encodeURIComponent(text)}`;
   };
 
@@ -715,7 +720,7 @@ export default function FileView() {
         }
         lastFetchErrorRef.current = `HTTP ${response.status}`;
         pushDiag(`http idx=${index} try=${attempt} HTTP ${response.status} ${Date.now() - t0}ms`);
-        if (response.status === 401 || response.status === 403) return null;
+        if (response.status === 401 || response.status === 403 || response.status === 404) return null;
       } catch (e) {
         lastFetchErrorRef.current = e?.message || '네트워크 오류';
         pushDiag(`netfail idx=${index} try=${attempt} ${e?.name || '?'}:${(e?.message || '').slice(0, 60)} hidden=${document.hidden} online=${navigator.onLine}`);
@@ -1011,7 +1016,7 @@ export default function FileView() {
     audioPlayerRef.current?.removeAttribute('src');
     revokeAllAudioCache();
     if (state.isSpeaking && !state.isPaused) speakNext(state.currentIndex);
-  }, [supertonicModel]);
+  }, [supertonicModel, supertonicReference]);
 
   const resumeTts = () => {
     if (audioPlayerRef.current) {
